@@ -3,6 +3,8 @@
 Reference implementation of **Pro-Router: Token-Aware Progressive Model Routing
 with Adaptive Edge-Cloud Collaboration for Efficient Multimodal LLM Inference**.
 
+[Arxiv](https://arxiv.org/abs/2608.28726)
+
 Serving a large multimodal model is expensive, and most requests never needed
 it. Pro-Router puts a small model on cheap edge hardware, lets it answer first,
 and decides per request whether to **ship** that answer or **escalate** to the
