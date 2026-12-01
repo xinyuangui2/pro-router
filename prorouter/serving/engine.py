@@ -34,7 +34,14 @@ from typing import Any
 import ray
 import ray.util.collective as col
 import torch
-from vllm import LLM, SamplingParams
+
+from prorouter.serving import inengine as _inengine
+
+# Must run before the first vLLM import: with PROROUTER_VLLM_INENGINE=1 it
+# installs the import hook that computes the verifier inside the sampler.
+_inengine.enable_from_env()
+
+from vllm import LLM, SamplingParams  # noqa: E402
 
 
 # Collective group convention (see module docstring).

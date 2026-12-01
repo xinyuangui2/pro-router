@@ -190,8 +190,9 @@ python -m prorouter.serving.run_pipeline --records requests.jsonl \
 ```
 
 It needs a running Ray cluster and `vllm==0.19.1`. Stock vLLM works. To
-compute the verifier inside the vLLM sampler, as in the paper's deployment, run
-`prorouter patch-vllm` once on each small-model node. Placement, the GPU-light
+compute the verifier inside the vLLM sampler, set `PROROUTER_VLLM_INENGINE=1`
+for the run. An import hook then patches vLLM in memory; the installation is
+not changed. Placement, the GPU-light
 smoke test and the remaining flags are described in
 [reproduction/aaai27](reproduction/aaai27/README.md#run-the-pipeline). The
 serving modules keep the names they were developed under: `draft` is the small

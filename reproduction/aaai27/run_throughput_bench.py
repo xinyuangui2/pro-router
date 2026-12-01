@@ -1267,6 +1267,8 @@ async def amain(args) -> int:
         "TRANSFORMERS_OFFLINE": "1",
         "VLLM_PAPER_EXPLORE_PATH": _REPO_ROOT,
     }
+    if os.environ.get("PROROUTER_VLLM_INENGINE") == "1":
+        actor_env["PROROUTER_VLLM_INENGINE"] = "1"
     if not ray.is_initialized():
         # A worker image without scikit-learn breaks the head loader: vLLM's
         # `_load_cascade_head` transitively imports

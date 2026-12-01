@@ -124,20 +124,32 @@ python reproduction/aaai27/run_throughput_bench.py --cell cascade_gate \
 `--cell target_only` and `--cell draft_only` measure each tier alone, so the
 pipeline's throughput can be checked against the sum of its parts.
 
-## The in-engine verifier (vLLM patch)
+## The in-engine verifier
 
 With stock vLLM, the driver computes the verifier features from the top-20
-log-probabilities. The patch moves the features and the ship-or-escalate
-decision into vLLM's sampler, so they are produced during decoding. Apply it on
-every node that runs a small model:
+log-probabilities. The in-engine verifier moves the features and the
+ship-or-escalate decision into vLLM's sampler, so they are produced during
+decoding. It changes 11 Python modules of `vllm==0.19.1` and needs no
+recompilation. There are two ways to turn it on.
+
+**At run time (recommended).** Set one environment variable:
 
 ```bash
-pip install vllm==0.19.1
-prorouter patch-vllm            # --check reports the state, --revert restores stock vLLM
+PROROUTER_VLLM_INENGINE=1 python -m prorouter.serving.run_pipeline ...
 ```
 
-The patch is 11 Python files and needs no recompilation. It lives in
-`prorouter/serving/vllm_patch/`.
+An import hook (`prorouter/serving/inengine.py`) applies the patch to the
+vLLM source in memory when each module is imported. No file in the vLLM
+installation changes. The hook also reaches the child processes that vLLM
+starts. It refuses to run when vLLM is not version 0.19.1 or its source does
+not match the patch.
+
+**On disk.** `prorouter patch-vllm` writes the same change into the installed
+vLLM with `git apply`. `--check` reports the state and `--revert` restores
+stock vLLM. Run it on every node that hosts a small model.
+
+Both ways run the same code: the patch is
+`prorouter/serving/vllm_patch/in_engine_head.patch`.
 
 ## Placement on a cluster
 

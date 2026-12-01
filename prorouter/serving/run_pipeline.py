@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import statistics
 import time
 from pathlib import Path
@@ -238,8 +239,11 @@ def main() -> int:
     # py_modules ships the package itself, which works from any cwd and needs
     # no install on the workers.
     pkg_dir = str(Path(__file__).resolve().parents[1])
-    ray.init(address=args.ray_address,
-             runtime_env={"py_modules": [pkg_dir]})
+    runtime_env: dict = {"py_modules": [pkg_dir]}
+    if os.environ.get("PROROUTER_VLLM_INENGINE") == "1":
+        # Forward the switch to the actors; they enable the in-engine verifier.
+        runtime_env["env_vars"] = {"PROROUTER_VLLM_INENGINE": "1"}
+    ray.init(address=args.ray_address, runtime_env=runtime_env)
 
     records = _records(args.records, args.limit)
     print(f"[cascade] {len(records)} records", flush=True)
