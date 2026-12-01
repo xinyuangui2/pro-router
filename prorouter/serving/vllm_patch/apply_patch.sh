@@ -2,7 +2,9 @@
 # Clone vLLM at the release this work forked from, and apply the in-engine
 # confidence-head patch.
 #
-#   ./vllm_patch/apply_patch.sh [dest-dir]
+#   ./prorouter/serving/vllm_patch/apply_patch.sh [dest-dir]
+#
+# To patch an already installed vllm==0.19.1 in place, run `prorouter patch-vllm`.
 #
 # The patch is pure Python (11 files, no C++/CUDA), so an editable install over
 # a matching prebuilt wheel is enough -- no recompilation.

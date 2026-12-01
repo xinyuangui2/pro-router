@@ -14,7 +14,6 @@ verifier/                 train and evaluate the verifier, end to end
 train_prescorer.py        train the TF-IDF pre-scorer
 run_throughput_bench.py   throughput / saturation / latency-injection harness
 weights/                  the released verifier (head.pt) and threshold table (tau.json)
-vllm_patch/               optional: compute the features inside the vLLM sampler
 ablations/                the hidden-state head used in the ablation table
 tools/                    the probe that produced the verify-prompt templates
 ```
@@ -124,6 +123,21 @@ python reproduction/aaai27/run_throughput_bench.py --cell cascade_gate \
 
 `--cell target_only` and `--cell draft_only` measure each tier alone, so the
 pipeline's throughput can be checked against the sum of its parts.
+
+## The in-engine verifier (vLLM patch)
+
+With stock vLLM, the driver computes the verifier features from the top-20
+log-probabilities. The patch moves the features and the ship-or-escalate
+decision into vLLM's sampler, so they are produced during decoding. Apply it on
+every node that runs a small model:
+
+```bash
+pip install vllm==0.19.1
+prorouter patch-vllm            # --check reports the state, --revert restores stock vLLM
+```
+
+The patch is 11 Python files and needs no recompilation. It lives in
+`prorouter/serving/vllm_patch/`.
 
 ## Placement on a cluster
 

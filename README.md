@@ -189,7 +189,9 @@ python -m prorouter.serving.run_pipeline --records requests.jsonl \
   --tau reproduction/aaai27/weights/tau.json --concurrency 256
 ```
 
-It needs a running Ray cluster and `vllm==0.19.1`. Placement, the GPU-light
+It needs a running Ray cluster and `vllm==0.19.1`. Stock vLLM works. To
+compute the verifier inside the vLLM sampler, as in the paper's deployment, run
+`prorouter patch-vllm` once on each small-model node. Placement, the GPU-light
 smoke test and the remaining flags are described in
 [reproduction/aaai27](reproduction/aaai27/README.md#run-the-pipeline). The
 serving modules keep the names they were developed under: `draft` is the small
@@ -213,8 +215,8 @@ single-image and multi-image).
 
 Everything needed to reproduce the paper lives in
 [`reproduction/aaai27/`](reproduction/aaai27/): the five-stage verifier
-pipeline, the benchmark manifest, the released weights, the throughput harness
-and the optional vLLM patch.
+pipeline, the benchmark manifest, the released weights and the throughput
+harness.
 
 ## Development
 

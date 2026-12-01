@@ -1,4 +1,4 @@
-"""Command line: `prorouter demo | score | chat | train | calibrate`."""
+"""Command line: `prorouter demo | score | chat | train | calibrate | patch-vllm`."""
 from __future__ import annotations
 
 import argparse
@@ -165,6 +165,11 @@ def _cmd_calibrate(args) -> int:
     return 0
 
 
+def _cmd_patch_vllm(args) -> int:
+    from .serving.patch_vllm import main as patch_main
+    return patch_main(check=args.check, revert=args.revert, vllm_dir=args.vllm_dir)
+
+
 def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="prorouter", description="Token-aware model routing.")
@@ -209,6 +214,13 @@ def main(argv: Optional[list] = None) -> int:
     g.add_argument("--min-accuracy", type=float)
     p.add_argument("--out", help="write the verifier with the new threshold")
     p.set_defaults(fn=_cmd_calibrate)
+
+    p = sub.add_parser("patch-vllm",
+                       help="compute the verifier inside an installed vllm==0.19.1")
+    p.add_argument("--check", action="store_true", help="report the state only")
+    p.add_argument("--revert", action="store_true", help="restore stock vLLM")
+    p.add_argument("--vllm-dir", help="a vLLM tree to patch instead of the installed one")
+    p.set_defaults(fn=_cmd_patch_vllm)
 
     args = ap.parse_args(argv)
     return args.fn(args)

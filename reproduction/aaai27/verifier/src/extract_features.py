@@ -5,7 +5,7 @@ sequence the head consumes: [chosen_logprob, max_prob, neg_entropy, pos_frac].
 
 Entropy is computed over the returned top-k entries of the sampling
 distribution, renormalised. This is the driver-side path used for the offline
-results and it runs on an unmodified vLLM; `vllm_patch/` contains the in-engine
+results and it runs on an unmodified vLLM; `prorouter/serving/vllm_patch/` contains the in-engine
 variant, which computes the same features over the full vocabulary inside the
 sampler (see the top-level README).
 

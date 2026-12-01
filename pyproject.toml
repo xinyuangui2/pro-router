@@ -47,7 +47,7 @@ version = { attr = "prorouter.__version__" }
 include = ["prorouter*"]
 
 [tool.setuptools.package-data]
-prorouter = ["weights/*.npz"]
+prorouter = ["weights/*.npz", "serving/vllm_patch/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
