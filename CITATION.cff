@@ -2,9 +2,10 @@ cff-version: 1.2.0
 message: "If you use this software, please cite the paper below."
 title: "Pro-Router"
 abstract: >-
-  Reference implementation of Pro-Router: a token-aware progressive model
-  routing method with an adaptive edge-cloud serving pipeline for efficient
-  multimodal LLM inference.
+  Pro-Router: token-aware model routing. A small verifier reads the token
+  log-probabilities of a small model's answer and decides whether to ship it
+  or escalate to a large model. Includes the Ray serving pipeline and the
+  reproduction of the AAAI-27 paper.
 license: Apache-2.0
 repository-code: "https://github.com/xinyuangui2/pro-router"
 authors:
@@ -27,11 +28,13 @@ authors:
     given-names: Zheming
     affiliation: "Institute of Computing Technology, Chinese Academy of Sciences"
 preferred-citation:
-  type: article
+  type: conference-paper
   title: >-
     Pro-Router: Token-Aware Progressive Model Routing with Adaptive Edge-Cloud
     Collaboration for Efficient Multimodal LLM Inference
-  year: 2026
+  year: 2027
+  collection-title: "Proceedings of the AAAI Conference on Artificial Intelligence"
+  url: "https://arxiv.org/abs/2608.28726"
   authors:
     - family-names: Gui
       given-names: Xinyuan

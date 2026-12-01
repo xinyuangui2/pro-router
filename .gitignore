@@ -16,7 +16,7 @@ results/
 
 # Trained artifacts produced by a run (the released ones live in weights/)
 *.pt
-!weights/head.pt
+!reproduction/aaai27/weights/head.pt
 *.pkl
 
 # Caches

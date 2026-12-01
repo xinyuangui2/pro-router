@@ -27,14 +27,15 @@ under its own license.
 Datasets
 --------------------------------------------------------------------------
 
-No dataset content is redistributed. verifier/bench_mix_manifest.json lists
-dataset-native record identifiers only; verifier/src/build_records.py fetches
+No dataset content is redistributed. reproduction/aaai27/verifier/bench_mix_manifest.json lists
+dataset-native record identifiers only; reproduction/aaai27/verifier/src/build_records.py fetches
 the content from the original sources, each of which carries its own terms.
 
 --------------------------------------------------------------------------
 Model weights
 --------------------------------------------------------------------------
 
-weights/head.pt is a small classifier (67,329 parameters) trained for this
+reproduction/aaai27/weights/head.pt (also packaged as
+prorouter/weights/qwen2.5-vl-7b.npz) is a small classifier (67,329 parameters) trained for this
 work. It is derived from features extracted from open-weight models; no model
 weights from those projects are included or redistributed here.

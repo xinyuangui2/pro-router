@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Pro-Router">
+  <title>Pro-Router</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2440"/>
+      <stop offset="1" stop-color="#0E1424"/>
+    </linearGradient>
+    <linearGradient id="up" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#8B9CFF"/>
+      <stop offset="1" stop-color="#FFB454"/>
+    </linearGradient>
+    <linearGradient id="down" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8B9CFF"/>
+      <stop offset="1" stop-color="#34D3B4"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+
+  <!-- tokens flowing in -->
+  <circle cx="38" cy="150" r="7" fill="#8B9CFF" opacity="0.35"/>
+  <circle cx="62" cy="150" r="7" fill="#8B9CFF" opacity="0.6"/>
+  <circle cx="86" cy="150" r="7" fill="#8B9CFF" opacity="0.9"/>
+
+  <!-- escalate: up to the large model -->
+  <path d="M118 150 C 150 150, 150 84, 178 84" fill="none" stroke="url(#up)" stroke-width="10" stroke-linecap="round"/>
+  <!-- ship: on to the small model's answer -->
+  <path d="M118 150 C 150 150, 152 190, 188 190" fill="none" stroke="url(#down)" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- verifier -->
+  <circle cx="118" cy="150" r="17" fill="#0E1424" stroke="#8B9CFF" stroke-width="8"/>
+  <circle cx="118" cy="150" r="5" fill="#FFFFFF"/>
+
+  <!-- large model -->
+  <circle cx="196" cy="84" r="30" fill="#FFB454"/>
+  <!-- small model -->
+  <circle cx="200" cy="190" r="15" fill="#34D3B4"/>
+</svg>
