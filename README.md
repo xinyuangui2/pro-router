@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/logo.svg" width="128" alt="Pro-Router logo">
+  <img src="assets/logo.svg" width="440" alt="Pro-Router">
 </p>
-
-<h1 align="center">Pro-Router</h1>
 
 <p align="center">
   Answer with a small model. Escalate to a large model only when the answer looks wrong.
