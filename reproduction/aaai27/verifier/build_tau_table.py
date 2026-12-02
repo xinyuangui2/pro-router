@@ -7,7 +7,13 @@ back to the median score if no τ meets the target with enough ship count.
 
 Inputs:
   --ckpt   trained TransformerSeq .pt (state_dict + hparams)
-  --val-pkl   per-token sequences for the calibration split (typically c18_val)
+  --val-pkl   per-token sequences for the calibration split
+              (runs/features/bench_val_per_token.pkl)
+  --labels    judge labels for that split (runs/labels/val.json)
+
+    python build_tau_table.py --ckpt runs/head/head.pt \
+        --val-pkl runs/features/bench_val_per_token.pkl \
+        --labels runs/labels/val.json --out runs/weights/tau.json
 
 Output:
   --out  tau_table.json — same schema as
@@ -44,6 +50,10 @@ def main() -> int:
                     help="path to trained .pt (state_dict + hparams)")
     ap.add_argument("--val-pkl", required=True,
                     help="per-token sequences for tau-tuning (uses val).")
+    ap.add_argument("--labels", default=None,
+                    help="judge labels for the same split (runs/labels/val.json). "
+                         "Needed with the pipeline's bench_val_per_token.pkl, "
+                         "which holds features only.")
     ap.add_argument("--target-precision", type=float, default=0.9,
                     help="ship only when projected precision >= this.")
     ap.add_argument("--min-ship-n", type=int, default=10,
@@ -63,6 +73,15 @@ def main() -> int:
 
     with open(args.val_pkl, "rb") as f:
         val_recs = pickle.load(f)
+    if args.labels:
+        # The pipeline keeps features and judge labels in separate files.
+        labels = json.load(open(args.labels))["labels"]
+        val_recs = [dict(r, label=int(labels[r["id"]])) for r in val_recs
+                    if r["id"] in labels and len(r["features"]) > 0]
+    elif val_recs and "label" not in val_recs[0]:
+        raise SystemExit(
+            "the records in --val-pkl have no labels. Pass --labels "
+            "runs/labels/val.json (the judge output of the same split).")
 
     # Run model on all val records, gather scores per source
     from torch.utils.data import DataLoader

@@ -175,6 +175,23 @@ verifier was trained on that. The in-engine sampler computes it over the full
 vocabulary. On 20 test records the entropy feature differed by up to 0.153 and
 1 of 20 ship-or-escalate decisions changed.
 
+### Notes from a clean run
+
+A full run on one 8×A100 node (4 GPUs per tier) takes about 4 minutes for
+`run_all.sh`. Things that look like failures and are not:
+
+- At engine shutdown the log can show `resource_tracker ... KeyError: '/psm_...'`
+  and `c10d ... recvValue` stack traces. They come after the summary, and the
+  exit code is 0.
+- Without `HF_TOKEN`, stage 1 warns about unauthenticated requests and
+  continues.
+
+On a managed Ray platform (Anyscale, for example), do not run `ray start` or
+`ray stop` on the node: they collide with the platform's own Ray. Use the
+platform's cluster with `--ray-address auto`, with this package installed in the
+cluster's Python environment. If you need a separate environment, start a second
+Ray head on non-default ports with its own temp directory and pass its address.
+
 ## Placement on a cluster
 
 `prorouter/serving/launcher.py` holds two node-level resource keys, both empty
