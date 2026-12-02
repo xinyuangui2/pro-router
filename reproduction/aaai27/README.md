@@ -77,8 +77,22 @@ DocVQA, MathVista, MMBench, MMMU) pinned by dataset-native record id in
 `bench_mix_manifest.json` (679 val / 682 test). No dataset content is
 redistributed; stage 1 fetches it from the original sources.
 
+No OpenAI key? Judge with a local OpenAI-compatible server instead:
+
+```bash
+JUDGE_BASE_URL=http://localhost:8001/v1 JUDGE_MODEL=Qwen/Qwen2.5-VL-32B-Instruct \
+  ./run_all.sh runs
+```
+
+A weaker judge gives noisier labels, so the numbers move.
+
+**Known drift:** the upstream DocVQA dataset changed after the manifest was
+made. Stage 1 now skips DocVQA with a warning and builds 579 val / 582 test
+records from the other four sources.
+
 Results land in `runs/results/verifier_accuracy.json`. `SMOKE=1` caps stage 2 at
-32 records per split for a fast path through all five stages.
+32 records per split for a fast path through all five stages; `LIMIT=N` sets
+another cap.
 
 Then train the pre-scorer on the same split:
 

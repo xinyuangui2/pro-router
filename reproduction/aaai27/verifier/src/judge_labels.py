@@ -9,7 +9,14 @@ records that abstain are dropped rather than guessed.
     OPENAI_API_KEY=... python src/judge_labels.py \
         --answers runs/features/bench_test_answers.jsonl --out runs/labels/test.json
 
-Works against any OpenAI-compatible chat endpoint via --base-url.
+Works against any OpenAI-compatible chat endpoint via --base-url. A local
+server needs no key:
+
+    python src/judge_labels.py --base-url http://localhost:8001/v1 \
+        --model Qwen/Qwen2.5-VL-32B-Instruct --answers ... --out ...
+
+The paper's labels come from a strong hosted judge. A weaker local judge gives
+noisier labels, so expect the numbers to move.
 """
 from __future__ import annotations
 
@@ -95,7 +102,11 @@ def main() -> int:
 
     key = os.environ.get("OPENAI_API_KEY")
     if not key:
-        raise SystemExit("OPENAI_API_KEY is not set.")
+        if args.base_url == ap.get_default("base_url"):
+            raise SystemExit(
+                "OPENAI_API_KEY is not set. To judge with a local "
+                "OpenAI-compatible server instead, pass --base-url and --model.")
+        key = "EMPTY"   # local servers ignore the key
 
     records = [json.loads(l) for l in open(args.answers) if l.strip()]
     print(f"[judge] labelling {len(records)} answers with {args.model}",

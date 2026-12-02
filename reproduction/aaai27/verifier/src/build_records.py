@@ -252,6 +252,7 @@ def main() -> int:
             wanted.setdefault(rec["source"], {})[rec["id"]] = split
 
     rows_by_split: dict[str, list] = {s: [] for s in args.splits.split(",")}
+    skipped: list[str] = []
     for src, id_to_split in sorted(wanted.items()):
         repo, config, hf_split, _ = SOURCES[src]
         print(f"[build] {src}: {len(id_to_split)} ids from {repo}", flush=True)
@@ -270,6 +271,7 @@ def main() -> int:
                       f"{src}. (Pass --allow-index-drift to emit anyway.)",
                       flush=True)
                 if not args.allow_index_drift:
+                    skipped.append(src)
                     continue
         hit = truncated = 0
         for idx, row in enumerate(ds):
@@ -315,6 +317,10 @@ def main() -> int:
             for r in rows:
                 fh.write(json.dumps(r) + "\n")
         print(f"[build] wrote {out} ({len(rows)} records)")
+    if skipped:
+        print(f"[build] WARNING: built WITHOUT {', '.join(skipped)}: the upstream "
+              f"dataset changed since the manifest was made. The result is not "
+              f"the paper's benchmark mix.", flush=True)
     return 0
 
 
