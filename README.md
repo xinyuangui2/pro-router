@@ -1,52 +1,208 @@
-# Pro-Router
+<p align="center">
+  <img src="assets/logo.svg" width="440" alt="Pro-Router">
+</p>
 
-Reference implementation of **Pro-Router: Token-Aware Progressive Model Routing
-with Adaptive Edge-Cloud Collaboration for Efficient Multimodal LLM Inference**.
+<p align="center">
+  Answer with a small model. Escalate to a large model only when the answer looks wrong.
+</p>
 
-[Arxiv](https://arxiv.org/abs/2608.28726)
+<p align="center">
+  <a href="https://arxiv.org/abs/2608.28726">Paper (AAAI-27)</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#use-your-own-models">Your own models</a> ·
+  <a href="reproduction/aaai27/">Paper reproduction</a>
+</p>
 
-Serving a large multimodal model is expensive, and most requests never needed
-it. Pro-Router puts a small model on cheap edge hardware, lets it answer first,
-and decides per request whether to **ship** that answer or **escalate** to the
-large cloud model — using a signal the small model has already produced for
-free.
+---
+
+Most requests do not need your largest model. Pro-Router sends each request to
+a small model first, then decides whether to **ship** that answer or
+**escalate** to the large model.
+
+The decision comes from a **verifier**: a 67,329-parameter transformer that
+reads the token log-probabilities the small model already produced. It needs
+no second model, no extra generation pass and no GPU. Scoring a short answer
+takes about a millisecond in NumPy.
+
+## Quickstart
+
+```bash
+pip install git+https://github.com/xinyuangui2/pro-router
+prorouter demo
+```
+
+The install needs only NumPy. The demo routes eight questions between two
+built-in stand-in models, so it runs in a second with no GPU and no network:
+
+```
+ score  route     question                                     answer
+ 0.930  ship      What is the capital of France?               Paris
+ 0.918  ship      What is 17 * 23?                             391
+ 0.194  escalate  What is the 20th prime number?               71
+ ...
+```
+
+### Route between two real endpoints
+
+Any OpenAI-compatible server works (vLLM, llama.cpp, Ollama, a hosted API).
+The small model must return log-probabilities.
+
+```python
+from prorouter import Router, Endpoint
+
+router = Router(
+    small=Endpoint("http://localhost:8000/v1", "Qwen/Qwen2.5-VL-7B-Instruct"),
+    large=Endpoint("http://localhost:8001/v1", "Qwen/Qwen2.5-VL-72B-Instruct"),
+)
+
+result = router.chat([{"role": "user", "content": "What is 17 * 23?"}])
+result.text        # the answer
+result.tier        # "small" or "large"
+result.score       # verifier score of the small model's answer
+router.ship_rate   # fraction answered by the small model so far
+```
+
+Or from the shell:
+
+```bash
+prorouter chat "What is 17 * 23?" \
+  --small-url http://localhost:8000/v1 --small-model Qwen/Qwen2.5-VL-7B-Instruct \
+  --large-url http://localhost:8001/v1 --large-model Qwen/Qwen2.5-VL-72B-Instruct
+```
+
+`small` and `large` also accept any function `f(messages, **params)` that
+returns an OpenAI-style response, so you can pass an SDK client:
+
+```python
+small = lambda messages, **kw: client.chat.completions.create(
+    model="my-small-model", messages=messages, **kw)
+```
+
+### Score an answer yourself
+
+```python
+from prorouter import Verifier
+
+verifier = Verifier.from_pretrained()
+
+response = client.chat.completions.create(
+    model="Qwen/Qwen2.5-VL-7B-Instruct", messages=messages,
+    logprobs=True, top_logprobs=20,
+)
+score = verifier.score(response)      # probability the answer is correct
+if score >= verifier.threshold:
+    ...                               # ship it
+```
+
+## Use your own models
+
+The released verifier, `Verifier.from_pretrained()`, was trained on
+Qwen2.5-VL-7B-Instruct answers. Its threshold was fit on the paper's benchmark
+mix. **Scores and thresholds do not transfer** to another small model, prompt
+style or answer length. For your own deployment, do one of these.
+
+**Refit the threshold only.** Collect small-model responses on your traffic and
+choose the fraction to ship. This needs no labels.
+
+```python
+verifier.calibrate(responses, ship_rate=0.6)
+# or, with 0/1 correctness labels:
+verifier.calibrate(responses, labels, min_accuracy=0.9)
+verifier.save("my-verifier.npz")
+```
+
+**Train a verifier for your small model.** Label a few hundred answers as
+correct or incorrect (the paper uses an LLM judge), then:
+
+```python
+from prorouter.train import fit          # pip install "prorouter[train]"
+
+verifier = fit(responses, labels)        # runs on a CPU
+verifier.calibrate(val_responses, val_labels, min_accuracy=0.9)
+verifier.save("my-verifier.npz")
+```
+
+The same steps from the shell, on a JSONL file with one
+`{"response": ..., "label": 0 or 1}` object per line:
+
+```bash
+prorouter train --traces train.jsonl --out my-verifier.npz
+prorouter calibrate --traces val.jsonl --verifier my-verifier.npz \
+  --min-accuracy 0.9 --out my-verifier.npz
+```
+
+## How it works
 
 ```
                     ┌─────────────┐
-   request ────────▶│ pre-scorer  │  TF-IDF over the prompt, no generation yet
-                    └──────┬──────┘  orders the queue by likely shippability
+   request ────────▶│ pre-scorer  │  optional: a prior from the prompt alone
+                    └──────┬──────┘
                            ▼
                     ┌─────────────┐
-                    │  scheduler  │  sorted buffer + escalation buffer
-                    └──┬───────┬──┘  dispatch sized by each device's measured rate
-                       ▼       ▼
-              ┌────────────┐  ┌────────────┐
-              │ small model│  │ large model│
-              │   (edge)   │  │  (cloud)   │
-              └──────┬─────┘  └─────▲──────┘
-                     ▼              │
-              ┌────────────┐        │
-              │  verifier  │────────┘  escalate
-              │ 67k params │
-              └──────┬─────┘
-                     ▼ ship
+                    │ small model │  answers, and returns token log-probabilities
+                    └──────┬──────┘
+                           ▼
+                    ┌─────────────┐  score < threshold   ┌─────────────┐
+                    │  verifier   │─────────────────────▶│ large model │
+                    └──────┬──────┘      escalate        └─────────────┘
+                           ▼ ship
 ```
 
-The **verifier** is a 2-layer transformer over the per-token sampling
-distribution the small model emitted while decoding. It reads a `[T, 4]`
-sequence — one row per generated token, columns `[chosen_logprob, max_prob,
-neg_entropy, position_frac]` — and outputs one logit for "this answer is
-correct". 67,329 parameters, runs on the CPU, in parallel with decoding.
+For each generated token the verifier reads four numbers: the log-probability
+of the chosen token, the top probability, the negative entropy of the top-20
+alternatives, and the position in the answer. A 2-layer transformer turns that
+sequence into one probability that the answer is correct.
 
-That is the whole point. Every competing signal either runs a side model on the
-GPU (RouteLLM's 278M router, FrugalGPT's DistilBERT) or spends extra whole
-generation passes (P(True), AutoMix). Reading a byproduct of decoding costs
-**2–3 ms per request** instead of 47–119 ms or seconds-to-minutes.
+Other routing signals either run a second model on the GPU (a learned router or
+an answer scorer) or spend extra generation passes (self-evaluation prompts).
+The verifier reads a byproduct of decoding instead.
 
-## Results
+## What is in the package
 
-From the paper. Three small models routed against a shared Qwen2.5-VL-72B
-target, over 15 benchmarks spanning single-image, multi-image and text.
+| | | needs |
+|---|---|---|
+| `prorouter.Verifier` | score an answer; load, save, calibrate | NumPy |
+| `prorouter.Router`, `Endpoint` | route between two OpenAI-compatible endpoints | NumPy |
+| `prorouter.features` | log-probabilities to verifier input | NumPy |
+| `prorouter.calibrate` | thresholds, AUROC, ship-rate reports | NumPy |
+| `prorouter.train` | train a verifier | `prorouter[train]` |
+| `prorouter.PreScorer` | prompt-only prior (TF-IDF + logistic regression) | `prorouter[prescorer]` |
+| `prorouter.serving` | the Ray pipeline from the paper | `prorouter[serving]`, GPUs |
+
+Runnable scripts for each of these are in [`examples/`](examples/).
+
+### The Ray serving pipeline
+
+`Router` handles one request at a time in one process. `prorouter.serving` is
+the throughput-oriented pipeline from the paper: small and large models as Ray
+actors on separate nodes, a scheduler with a pre-scorer-ordered buffer,
+batched dispatch sized by each device's measured rate, and admission control
+on KV-cache occupancy.
+
+```bash
+pip install "prorouter[serving] @ git+https://github.com/xinyuangui2/pro-router"
+
+python -m prorouter.serving.run_pipeline --records requests.jsonl \
+  --small-model Qwen/Qwen2.5-VL-7B-Instruct \
+  --large-model Qwen/Qwen2.5-VL-72B-Instruct \
+  --head reproduction/aaai27/weights/head.pt \
+  --tau reproduction/aaai27/weights/tau.json --concurrency 256
+```
+
+It needs a running Ray cluster and stock `vllm==0.19.1`. `run_pipeline`
+computes the verifier in the driver. The throughput harness can instead
+compute it inside the vLLM sampler; see
+[the in-engine verifier](reproduction/aaai27/README.md#the-in-engine-verifier). Placement, the GPU-light
+smoke test and the remaining flags are described in
+[reproduction/aaai27](reproduction/aaai27/README.md#run-the-pipeline). The
+serving modules keep the names they were developed under: `draft` is the small
+model, `target` is the large model, and `ACCEPT` / `REGEN` mean ship /
+escalate.
+
+## Results from the paper
+
+Three small models routed against Qwen2.5-VL-72B over 15 benchmarks (text,
+single-image and multi-image).
 
 | | Qwen2.5-VL-7B | LLaVA-OV-7B | Pixtral-12B |
 |---|---|---|---|
@@ -54,172 +210,40 @@ target, over 15 benchmarks spanning single-image, multi-image and text.
 
 | | |
 |---|---|
-| Routing signal latency | 2–3 ms, **19–28× faster** than the cheapest baseline |
-| End-to-end throughput vs. best baseline signal | **1.16–1.28×** (up to 2.57× vs. the weakest) |
-| vs. the same policy as a Ray Serve deployment graph | **1.77–1.79×** |
-| Throughput retained at 1000 ms one-way network latency | **90–96%** |
-| Largest deployment (3 cloud + 4 edge devices) | **5.8–6.9×** a single cloud device |
+| Routing signal latency | 2–3 ms, 19–28× faster than the cheapest baseline |
+| End-to-end throughput vs. the best baseline signal | 1.16–1.28× |
+| Throughput retained at 1000 ms one-way network latency | 90–96% |
 
-Ablations, on the same deployment:
+Everything needed to reproduce the paper lives in
+[`reproduction/aaai27/`](reproduction/aaai27/): the five-stage verifier
+pipeline, the benchmark manifest, the released weights and the throughput
+harness.
 
-| variant | AUROC (Qwen) | throughput | latency |
-|---|---|---|---|
-| **Pro-Router (full)** | **0.805** | **124 req/s** | **754 ms** |
-| hidden states instead of sampling features (3584 dims/token) | 0.758 | 95 req/s | 932 ms |
-| quantile summary + MLP instead of the sequence transformer | 0.691 | 118 req/s | 783 ms |
-| without batched dispatch | 0.805 | 28 req/s | 1038 ms |
-| without the KV-cache admission gate | 0.805 | 112 req/s | 1634 ms |
-
-Both pipeline optimizations are load-bearing: one remote call per request
-collapses throughput 4.4×, and removing the admission gate more than doubles
-latency through KV-cache preemption.
-
-## Repository layout
-
-```
-verifier/            offline half: train the verifier, calibrate thresholds, evaluate
-  run_all.sh           the five-stage pipeline, end to end
-  src/                 build records, extract features, judge, train, score, eval
-  build_tau_table.py   per-source threshold table
-prorouter/           serving half: the Ray package
-  scheduler.py         sorted buffer, escalation buffer, rate-sized dispatch
-  engine.py            small/large model actors, KV-gated admission
-  gate.py              the ship-or-escalate decision
-  pre_router.py        pre-scorer features at request time
-  head_model.py        the verifier network
-  head_arch.py         ablation architectures (BiLSTM, CNN1D, AttnPool)
-  tests/               23 scheduler tests, no GPU, no Ray
-run_pipeline.py      run the two-tier pipeline over a record set
-run_throughput_bench.py  throughput / saturation / latency-injection harness
-train_prescorer.py   train the TF-IDF pre-scorer
-weights/             trained verifier + threshold table
-vllm_patch/          optional: compute the features inside the vLLM sampler
-```
-
-## Install
+## Development
 
 ```bash
-pip install -r requirements.txt
-export HF_TOKEN=...          # dataset download
-export OPENAI_API_KEY=...    # judge labels
+git clone https://github.com/xinyuangui2/pro-router && cd pro-router
+pip install -e ".[dev]"
+pytest
 ```
 
-Python 3.9+, `vllm==0.19.1`, `ray[default]`. `hardware.py` autodetects GPU
-count, dtype and actor placement, so the same commands run on one GPU or across
-a multi-node cluster.
-
-## Train and evaluate the verifier
-
-```bash
-cd verifier && ./run_all.sh runs
-```
-
-Five stages: build records from the manifest, generate with the small model and
-capture per-token features (**needs a GPU**), label with the judge, train the
-head, evaluate. The benchmark is a five-source multimodal mix — ChartQA, DocVQA,
-MathVista, MMBench, MMMU — pinned by dataset-native record id in
-`bench_mix_manifest.json` (679 val / 682 test). No dataset content is
-redistributed; stage 1 fetches it from the original sources.
-
-Results land in `runs/results/verifier_accuracy.json`. `SMOKE=1` caps stage 2 at
-32 records per split for a fast path through all five stages.
-
-Then train the pre-scorer on the same split:
-
-```bash
-python train_prescorer.py \
-    --answers verifier/runs/features/bench_val_answers.jsonl \
-    --labels  verifier/runs/labels/val.json \
-    --out     weights/prescorer.pkl
-```
-
-## Run the pipeline
-
-```bash
-python run_pipeline.py --records bench_test.jsonl \
-  --small-model Qwen/Qwen2.5-VL-7B-Instruct \
-  --large-model Qwen/Qwen2.5-VL-72B-Instruct \
-  --head weights/head.pt --tau weights/tau.json \
-  --scorer weights/prescorer.pkl --concurrency 256
-```
-
-Needs a running Ray cluster. For a GPU-light smoke test that still routes every
-request through the verifier:
-
-```bash
-python run_pipeline.py --records bench_test.jsonl --mock-large --force-cascade
-```
-
-**`--mock-large` on its own is not a smoke test.** The stub reports 0% GPU
-utilization and an empty queue, so backpressure spills every request past the
-small model and the verifier never executes — while the run still reports 0
-errors. `--force-cascade` is what routes through it. This cost three external
-test rounds to find.
-
-Throughput and scaling numbers come from the bench harness, which drives one
-isolated configuration per invocation:
-
-```bash
-python run_throughput_bench.py --cell cascade_gate \
-  --records bench_test.jsonl --label my_run --out-dir runs/
-```
-
-`--cell target_only` and `--cell draft_only` measure each tier alone, so the
-pipeline's throughput can be checked against the sum of its parts.
-
-## Placement on a cluster
-
-`prorouter/launcher.py` holds two node-level resource keys, both empty by
-default so placement is unconstrained until you name a resource your cluster
-actually advertises:
-
-```bash
-DRAFT_RESOURCE=<small-model node label> \
-TARGET_RESOURCE=<large-model node label> python run_pipeline.py ...
-```
-
-`--small-resource` / `--large-resource` override them for a single run. The
-paper's deployment is one 8×A100 node for the 72B model and N 4×A10G nodes for
-the small tier.
-
-## Thresholds are per-deployment
-
-`weights/tau.json` was calibrated for one model pair on one benchmark mix.
-**It does not transfer.** Reused elsewhere it sits below the whole score
-distribution, the router ships ~93% of requests, and the ship rate degenerates
-to the small model's base rate — which any head reproduces. Recalibrate on your
-own validation split with `verifier/build_tau_table.py` or
-`verifier/src/calibrate_tau.py`. `run_pipeline.py` warns per source when the
-escalation rate leaves the 5–95% band.
-
-## Tests
-
-```bash
-python -m prorouter.tests.test_scheduler_unit
-```
-
-23 scheduler tests covering dispatch, calibration drift, escalation routing,
-backpressure and the admission gate. Stub actors implement the subset of the
-actor interface the scheduler uses, so no GPU and no Ray are required.
-
-## Naming
-
-The paper and the code grew up at different times, so some names differ:
-
-| paper | code |
-|---|---|
-| token-aware verifier | confidence head, `head`, `gate` |
-| ship / escalate | `ACCEPT` / `REGEN` |
-| small model (edge) | `draft` |
-| large model (cloud) | `target` |
-| routing | `cascade` |
+The tests need no GPU and no Ray. They cover the public API, check NumPy
+inference against PyTorch, and run 23 scheduler tests against stub actors.
 
 ## Citing
 
-See [CITATION.cff](CITATION.cff).
+```bibtex
+@inproceedings{gui2027prorouter,
+  title     = {Pro-Router: Token-Aware Progressive Model Routing with Adaptive
+               Edge-Cloud Collaboration for Efficient Multimodal LLM Inference},
+  author    = {Gui, Xinyuan and Wang, Shaowen and Sun, Sheng and Wang, Zijian
+               and Yu, Zishu and Yang, Zheming},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year      = {2027}
+}
+```
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). The vLLM patch
-derives from Apache-2.0 code; no dataset content or third-party model weights
-are redistributed.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). No dataset
+content or third-party model weights are redistributed.

@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prorouter"
+dynamic = ["version"]
+description = "Token-aware model routing: answer with a small model, verify from its log-probabilities, escalate to a large model only when needed."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Xinyuan Gui" }]
+keywords = ["llm", "model-routing", "inference", "vlm", "edge-cloud", "ray", "vllm"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+train = ["torch>=2.1"]
+prescorer = ["scikit-learn>=1.3", "scipy>=1.10"]
+serving = [
+    "torch>=2.1",
+    "scikit-learn>=1.3",
+    "scipy>=1.10",
+    "ray[default]>=2.30",
+    "vllm==0.19.1",
+    "transformers>=4.49",
+    "Pillow>=10.0",
+    "aiohttp>=3.9",
+]
+dev = ["pytest>=7", "torch>=2.1", "scikit-learn>=1.3", "scipy>=1.10"]
+
+[project.urls]
+Homepage = "https://github.com/xinyuangui2/pro-router"
+Paper = "https://arxiv.org/abs/2608.28726"
+
+[project.scripts]
+prorouter = "prorouter.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "prorouter.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["prorouter*"]
+
+[tool.setuptools.package-data]
+prorouter = ["weights/*.npz", "serving/vllm_patch/*", "serving/_autoload/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

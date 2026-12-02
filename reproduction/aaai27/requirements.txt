@@ -1,0 +1,9 @@
+# Extra dependencies for the reproduction scripts, on top of
+# `pip install -e ".[serving]"` from the repository root.
+
+# dataset build
+datasets>=2.18
+huggingface_hub>=0.23
+
+# judge labels
+aiohttp>=3.9
