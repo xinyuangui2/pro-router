@@ -174,6 +174,7 @@ def main() -> int:
                        "fallback": "no_tau_meets_target_precision"}
     out["global"] = global_best
 
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w") as f:
         json.dump(out, f, indent=2)
     print(f"[p18:tau] wrote {args.out}")
