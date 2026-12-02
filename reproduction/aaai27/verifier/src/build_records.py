@@ -21,9 +21,9 @@ from pathlib import Path
 # source key -> (HF dataset repo, config, split, how to derive the manifest id)
 SOURCES = {
     "chartqa":   ("lmms-lab/ChartQA",  None,          "test",       "index"),
-    "docvqa":    ("lmms-lab/DocVQA",   "DocVQA",      "validation", "index"),
+    "docvqa":    ("lmms-lab/DocVQA",   "DocVQA",      "validation", "col:questionId"),
     "mathvista": ("AI4Math/MathVista", None,          "testmini",   "pid"),
-    "mmbench":   ("lmms-lab/MMBench_EN", None,        "dev",        "index"),
+    "mmbench":   ("lmms-lab/MMBench",  "en",          "dev",        "col:index"),
     "mmmu":      ("MMMU/MMMU",         "all",         "validation", "native"),
 }
 
@@ -66,6 +66,11 @@ def _manifest_id(src: str, row: dict, idx: int) -> str:
     mode = SOURCES[src][3]
     if mode == "index":
         return f"{src}_{idx}"
+    if mode.startswith("col:"):
+        # The id is a dataset column, not the row position. MMBench's `index`
+        # column and DocVQA's `questionId` have gaps, so a positional lookup
+        # resolves to different records without any error.
+        return f"{src}_{row[mode[4:]]}"
     if mode == "pid":
         # The manifest stores pid-derived ids source-prefixed, exactly as the
         # index-derived ones are ("mathvista_9", not "9").
