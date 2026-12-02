@@ -135,8 +135,12 @@ recompilation. There are two ways to turn it on.
 **At run time (recommended).** Set one environment variable:
 
 ```bash
-PROROUTER_VLLM_INENGINE=1 python -m prorouter.serving.run_pipeline ...
+PROROUTER_VLLM_INENGINE=1 python reproduction/aaai27/run_throughput_bench.py ...
 ```
+
+The variable makes the patched vLLM available. `run_throughput_bench.py` then
+requests the in-engine features and decision. `run_pipeline` always uses the
+driver-side verifier, with or without the variable.
 
 An import hook (`prorouter/serving/inengine.py`) applies the patch to the
 vLLM source in memory when each module is imported. No file in the vLLM
@@ -150,6 +154,12 @@ stock vLLM. Run it on every node that hosts a small model.
 
 Both ways run the same code: the patch is
 `prorouter/serving/vllm_patch/in_engine_head.patch`.
+
+**The two verifier paths are not numerically identical.** The driver computes
+the entropy feature over the top-20 candidates, renormalised; the released
+verifier was trained on that. The in-engine sampler computes it over the full
+vocabulary. On 20 test records the entropy feature differed by up to 0.153 and
+1 of 20 ship-or-escalate decisions changed.
 
 ## Placement on a cluster
 
