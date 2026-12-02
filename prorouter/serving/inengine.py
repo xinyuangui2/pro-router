@@ -113,9 +113,12 @@ class _Finder(importlib.abc.MetaPathFinder):
         hit = self.modules.get(fullname)
         if hit is None:
             return None
-        return importlib.util.spec_from_loader(
-            fullname, _Loader(*hit), origin=hit[0],
-            is_package=hit[0].endswith("__init__.py"))
+        # spec_from_file_location sets `__file__` on every Python version;
+        # spec_from_loader stopped doing so for custom loaders in newer ones.
+        is_pkg = hit[0].endswith("__init__.py")
+        return importlib.util.spec_from_file_location(
+            fullname, hit[0], loader=_Loader(*hit),
+            submodule_search_locations=[os.path.dirname(hit[0])] if is_pkg else None)
 
 
 def _module_name(rel: str) -> str:

@@ -331,8 +331,12 @@ async def t1_multi_draft_dispatch_serves_all() -> None:
     the actor's submit RPC backpressure — invisible with stub
     actors that return submit() immediately.)
     """
-    fast = StubDraftActor("fast", decode_delay_s=0.005)
-    slow = StubDraftActor("slow", decode_delay_s=0.060)
+    # Backlog + a submit RPC delay, as on a real cluster: while one loop
+    # awaits its submit, the other loop pops the next request. With a single
+    # queued request and an instant submit, which loop wins is decided by
+    # asyncio's wake-up order, which differs between Python versions.
+    fast = StubDraftActor("fast", decode_delay_s=0.005, submit_delay_s=0.002)
+    slow = StubDraftActor("slow", decode_delay_s=0.060, submit_delay_s=0.002)
     tgt = StubTargetActor("tgt", target_delay_s=0.001)
     sched = V0Scheduler(
         drafts=[fast, slow],
@@ -343,7 +347,7 @@ async def t1_multi_draft_dispatch_serves_all() -> None:
     await sched.start()
     try:
         responses = await _stream(
-            sched, 30, inter_arrival_s=0.010, force_cascade=True,
+            sched, 30, inter_arrival_s=0.0, force_cascade=True,
         )
     finally:
         await sched.stop()
